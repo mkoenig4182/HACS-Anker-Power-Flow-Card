@@ -1,5 +1,7 @@
 # HACS-Anker-Power-Flow-Card
 
+![Anker Power Flow Card](docs/images/screenshot-full.png)
+
 Angepasste Power-Flow-Card für Home Assistant zur Darstellung der **Anker Solarbank 2 Pro (A17C1)** auf Basis der Integration [`thomluther/ha-anker-solix`](https://github.com/thomluther/ha-anker-solix). Die Karte baut auf der [Sunsynk Power Flow Card](https://github.com/slipx06/sunsynk-power-flow-card) von slipx06 auf und wurde für die Anker-Sensorik, Statusmeldungen, Optik und automatische Entity-Erkennung erweitert.
 
 ## Funktionen
