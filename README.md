@@ -33,7 +33,7 @@ Release: https://github.com/mkoenig4182/HACS-Anker-Power-Flow-Card/releases/late
 2. In den Dashboard-Ressourcen eintragen:
 
 ```yaml
-url: /local/anker-power-flow-card/anker-power-flow-card.js?v=26-12-002
+url: /local/anker-power-flow-card/anker-power-flow-card.js?v=26-12-003
 type: module
 ```
 
@@ -99,6 +99,10 @@ entities:
   battery_soc_184: sensor.system_solarbank_sb_state_of_charge
   nonessential_power: none
 ```
+
+## Erweiterung für die Sunsynk Power Flow Card
+
+Im Unterordner [`upstream-extension/anker-solarbank/`](upstream-extension/anker-solarbank/) liegt eine reine Invertermodell-Erweiterung für die originale Sunsynk Power Flow Card: Git-Patch, lose Brand-Datei und README. Sie macht `Anker Solarbank` in der Modell-Auswahl der Sunsynk-Karte verfügbar und kann dem Upstream-Projekt angeboten werden.
 
 ## Hinweise
 
