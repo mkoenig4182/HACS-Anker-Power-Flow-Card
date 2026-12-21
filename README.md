@@ -17,8 +17,11 @@ Angepasste Power-Flow-Card für Home Assistant zur Darstellung der **Anker Solar
 ### HACS (benutzerdefiniertes Repository)
 
 1. In HACS **Benutzerdefinierte Repositories** öffnen.
-2. Repository-URL eintragen, Kategorie **Plugin** wählen und installieren.
-3. Danach die Ressource `anker-power-flow-card.js` in deinem Dashboard verwenden.
+2. Repository-URL `https://github.com/mkoenig4182/HACS-Anker-Power-Flow-Card` eintragen, Kategorie **Dashboard** (Plugin) wählen und hinzufügen.
+3. Die Karte **HACS-Anker-Power-Flow-Card** in HACS installieren.
+4. Danach die Ressource `anker-power-flow-card.js` in deinem Dashboard verwenden (HACS legt sie automatisch an).
+
+Release: https://github.com/mkoenig4182/HACS-Anker-Power-Flow-Card/releases/latest
 
 ### Manuell
 
