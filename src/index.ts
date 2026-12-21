@@ -20,6 +20,7 @@ import defaultConfig from './defaults';
 import {
 	CARD_VERSION,
 	EDITOR_NAME,
+	LEGACY_MAIN_NAME,
 	MAIN_NAME,
 	Percentage,
 	UnitOfElectricalCurrent,
@@ -46,13 +47,17 @@ import {
 	CustomEntity,
 } from './inverters/dto/custom-entity';
 import { icons } from './helpers/icons';
+import {
+	discoverAnkerSolarbankEntities,
+	type AnkerHassStatesLike,
+} from './helpers/anker-discovery';
 
 console.groupCollapsed(
-	`%c ⚡ SUNSYNK-POWER-FLOW-CARD %c ${localize('common.version')}: ${CARD_VERSION} `,
-	'color: orange; font-weight: bold; background: black',
+	`%c ⚡ ANKER-POWER-FLOW-CARD %c ${localize('common.version')}: ${CARD_VERSION} `,
+	'color: #00a8e8; font-weight: bold; background: black',
 	'color: white; font-weight: bold; background: dimgray',
 );
-console.log('Readme:', 'https://github.com/slipx06/sunsynk-power-flow-card');
+console.log('Anker Power Flow Card for Anker Solarbank 2 Pro / ha-anker-solix');
 console.groupEnd();
 
 @customElement(MAIN_NAME)
@@ -65,6 +70,9 @@ export class SunsynkPowerFlowCard extends LitElement {
 	public set hass(value: HomeAssistant) {
 		const old = this._hass;
 		this._hass = value;
+		if (this._config && this._isAnkerModel) {
+			this._applyAnkerDiscovery();
+		}
 		// Schedule a single update in the next animation frame to coalesce bursts
 		this._scheduleUpdateFromHass(old);
 	}
@@ -115,6 +123,15 @@ export class SunsynkPowerFlowCard extends LitElement {
 
 	// Track last seen HA theme to refresh theme-dependent colours
 	private _lastTheme: string | undefined;
+
+	// Anker Solarbank auto-discovery state
+	private _isAnkerModel = false;
+	private _explicitEntityKeys: Set<string> = new Set();
+	private _explicitSolarMppts = false;
+	private _explicitBatteryEnergy = false;
+	private _ankerDiscoveryApplied = false;
+	private _ankerDiscoveryAt = 0;
+	private _ankerDiscoveryComplete = false;
 
 	// Precomputed config-derived constants for faster renders
 	private _computed: {
@@ -323,8 +340,15 @@ export class SunsynkPowerFlowCard extends LitElement {
 
 	static getStubConfig() {
 		return {
+			type: 'custom:anker-power-flow-card',
 			cardstyle: CardStyle.Lite,
 			show_solar: true,
+			show_battery: true,
+			show_grid: true,
+			inverter: {
+				model: InverterModel.AnkerSolarbank,
+				modern: false,
+			},
 			battery: {
 				energy: 0,
 				shutdown_soc: 20,
@@ -332,7 +356,7 @@ export class SunsynkPowerFlowCard extends LitElement {
 			},
 			solar: {
 				show_daily: true,
-				mppts: 2,
+				mppts: 4,
 			},
 			load: {
 				show_daily: true,
@@ -342,38 +366,7 @@ export class SunsynkPowerFlowCard extends LitElement {
 				show_daily_sell: false,
 				show_nonessential: true,
 			},
-			entities: {
-				use_timer_248: 'switch.sunsynk_toggle_system_timer',
-				priority_load_243: 'switch.sunsynk_toggle_priority_load',
-				inverter_voltage_154: 'sensor.sunsynk_inverter_voltage',
-				load_frequency_192: 'sensor.sunsynk_load_frequency',
-				inverter_current_164: 'sensor.sunsynk_inverter_current',
-				inverter_power_175: 'sensor.sunsynk_inverter_power',
-				grid_connected_status_194:
-					'binary_sensor.sunsynk_grid_connected_status',
-				inverter_status_59: 'sensor.sunsynk_overall_state',
-				day_battery_charge_70: 'sensor.sunsynk_day_battery_charge',
-				day_battery_discharge_71: 'sensor.sunsynk_day_battery_discharge',
-				battery_voltage_183: 'sensor.sunsynk_battery_voltage',
-				battery_soc_184: 'sensor.sunsynk_battery_soc',
-				battery_power_190: 'sensor.sunsynk_battery_power',
-				battery_current_191: 'sensor.sunsynk_battery_current',
-				grid_power_169: 'sensor.sunsynk_grid_power',
-				day_grid_import_76: 'sensor.sunsynk_day_grid_import',
-				day_grid_export_77: 'sensor.sunsynk_day_grid_export',
-				grid_ct_power_172: 'sensor.sunsynk_grid_ct_power',
-				day_load_energy_84: 'sensor.sunsynk_day_load_energy',
-				essential_power: 'none',
-				nonessential_power: 'none',
-				aux_power_166: 'sensor.sunsynk_aux_power',
-				day_pv_energy_108: 'sensor.sunsynk_day_pv_energy',
-				pv1_power_186: 'sensor.sunsynk_pv1_power',
-				pv2_power_187: 'sensor.sunsynk_pv2_power',
-				pv1_voltage_109: 'sensor.sunsynk_pv1_voltage',
-				pv1_current_110: 'sensor.sunsynk_pv1_current',
-				pv2_voltage_111: 'sensor.sunsynk_pv2_voltage',
-				pv2_current_112: 'sensor.sunsynk_pv2_current',
-			},
+			entities: {},
 		} as unknown as sunsynkPowerFlowCardConfig;
 	}
 
@@ -1655,6 +1648,7 @@ export class SunsynkPowerFlowCard extends LitElement {
 				InverterModel.GoodweGridMode,
 				InverterModel.Goodwe,
 				InverterModel.Huawei,
+				InverterModel.AnkerSolarbank,
 			].includes(inverterModel)
 		) {
 			const batStatusGroups = inverterSettings.batteryStatusGroups;
@@ -3032,65 +3026,107 @@ export class SunsynkPowerFlowCard extends LitElement {
 	}
 
 	setConfig(config) {
-		if (config.show_battery && !config.battery) {
+		if (!config) {
+			throw new Error(localize('errors.missing_entity'));
+		}
+		const isAnker = config?.inverter?.model === InverterModel.AnkerSolarbank;
+
+		const rawEntities = config.entities ?? {};
+		const explicitEntityKeys = new Set<string>();
+		if (isAnker && rawEntities) {
+			for (const [key, value] of Object.entries(rawEntities)) {
+				if (value !== undefined && value !== null && value !== '') {
+					explicitEntityKeys.add(key);
+				}
+			}
+		}
+		const explicitSolarMppts =
+			isAnker &&
+			config.solar !== undefined &&
+			config.solar !== null &&
+			Object.prototype.hasOwnProperty.call(config.solar, 'mppts') &&
+			config.solar.mppts !== undefined &&
+			config.solar.mppts !== null;
+		const explicitBatteryEnergy =
+			isAnker &&
+			config.battery !== undefined &&
+			config.battery !== null &&
+			config.battery.energy !== undefined &&
+			config.battery.energy !== null &&
+			config.battery.energy !== '' &&
+			config.battery.energy !== 0 &&
+			config.battery.energy !== '0';
+		const explicitModern =
+			isAnker &&
+			config.inverter !== undefined &&
+			config.inverter !== null &&
+			config.inverter.modern !== undefined &&
+			config.inverter.modern !== null;
+
+		if (!isAnker && config.show_battery && !config.battery) {
 			throw Error(localize('errors.battery.bat'));
 		} else {
-			if (config.show_battery && !config.battery.shutdown_soc) {
+			if (!isAnker && config.show_battery && !config.battery?.shutdown_soc) {
 				throw new Error(localize('errors.battery.shutdown_soc'));
 			}
 			if (
+				!isAnker &&
 				config.show_battery &&
-				config.battery.show_daily &&
-				(!config.entities.day_battery_charge_70 ||
-					!config.entities.day_battery_discharge_71)
+				config.battery?.show_daily &&
+				(!config.entities?.day_battery_charge_70 ||
+					!config.entities?.day_battery_discharge_71)
 			) {
 				throw Error(localize('errors.battery.show_daily'));
 			}
 		}
-		if (config.show_solar && !config.solar) {
+		if (!isAnker && config.show_solar && !config.solar) {
 			throw Error(localize('errors.solar.sol'));
 		} else {
-			if (config.show_solar && !config.solar.mppts) {
+			if (!isAnker && config.show_solar && !config.solar?.mppts) {
 				throw Error(localize('errors.solar.mppts'));
 			}
 			if (
+				!isAnker &&
 				config &&
 				config.solar &&
 				config.show_solar &&
 				config.solar.show_daily &&
-				!config.entities.day_pv_energy_108
+				!config.entities?.day_pv_energy_108
 			) {
 				throw Error(localize('errors.solar.show_daily'));
 			}
 		}
 
 		if (
-			(config &&
+			!isAnker &&
+			((config &&
 				config.grid &&
 				config.grid.show_daily_buy &&
-				!config.entities.day_grid_import_76) ||
-			(config &&
-				config.grid &&
-				config.grid.show_daily_sell &&
-				!config.entities.day_grid_export_77)
+				!config.entities?.day_grid_import_76) ||
+				(config &&
+					config.grid &&
+					config.grid.show_daily_sell &&
+					!config.entities?.day_grid_export_77))
 		) {
 			throw Error(localize('errors.grid.show_daily'));
 		}
 
 		if (
-			(config &&
+			!isAnker &&
+			((config &&
 				config.entities &&
 				config.entities.essential_power === 'none' &&
 				!config.entities.inverter_power_175) ||
-			(config &&
-				config.entities &&
-				config.entities.essential_power === 'none' &&
-				config.entities.inverter_power_175 === 'none')
+				(config &&
+					config.entities &&
+					config.entities.essential_power === 'none' &&
+					config.entities.inverter_power_175 === 'none'))
 		) {
 			throw Error(localize('errors.essential_power'));
 		}
 
 		if (
+			!isAnker &&
 			config &&
 			config.entities &&
 			config.entities.nonessential_power === 'none' &&
@@ -3107,22 +3143,55 @@ export class SunsynkPowerFlowCard extends LitElement {
 			'pv1_power_186',
 		];
 
-		for (const attr of all_attributes) {
-			if (
-				attr === 'pv1_power_186' &&
-				config.show_solar &&
-				!config.entities[attr] &&
-				!config.entities[attr]
-			) {
-				throw new Error(
-					`${localize('errors.missing_entity')} e.g: ${attr}: sensor.example`,
-				);
+		if (!isAnker) {
+			for (const attr of all_attributes) {
+				if (
+					attr === 'pv1_power_186' &&
+					config.show_solar &&
+					!config.entities?.[attr]
+				) {
+					throw new Error(
+						`${localize('errors.missing_entity')} e.g: ${attr}: sensor.example`,
+					);
+				}
 			}
 		}
 
-		const customConfig: sunsynkPowerFlowCardConfig = config;
+		let preparedConfig: sunsynkPowerFlowCardConfig = config;
+		if (isAnker) {
+			preparedConfig = {
+				...config,
+				inverter: {
+					...(config.inverter ?? {}),
+					...(explicitModern ? {} : { modern: false }),
+				} as sunsynkPowerFlowCardConfig['inverter'],
+				solar: {
+					...(config.solar ?? {}),
+					...(explicitSolarMppts ? {} : { mppts: 4 }),
+				} as sunsynkPowerFlowCardConfig['solar'],
+				entities: {
+					...(config.entities ?? {}),
+				},
+			} as sunsynkPowerFlowCardConfig;
+			if (!explicitEntityKeys.has('nonessential_power')) {
+				preparedConfig.entities.nonessential_power = 'none';
+			}
+		}
+
+		const customConfig: sunsynkPowerFlowCardConfig = preparedConfig;
+
+		this._explicitEntityKeys = explicitEntityKeys;
+		this._explicitSolarMppts = explicitSolarMppts;
+		this._explicitBatteryEnergy = explicitBatteryEnergy;
+		this._isAnkerModel = isAnker;
+		this._ankerDiscoveryApplied = false;
+		this._ankerDiscoveryAt = 0;
+		this._ankerDiscoveryComplete = false;
 
 		this._config = merge({}, defaultConfig, customConfig);
+		if (isAnker) {
+			this._applyAnkerDiscovery(true);
+		}
 
 		// Precompute frequently used config-derived values
 		const cfg = this._config;
@@ -3152,16 +3221,150 @@ export class SunsynkPowerFlowCard extends LitElement {
 		this.requestUpdate();
 	}
 
+	private _applyAnkerDiscovery(force = false): boolean {
+		if (!this._isAnkerModel || !this._config || !this.hass?.states) {
+			return false;
+		}
+		const now = Date.now();
+		if (
+			!force &&
+			this._ankerDiscoveryApplied &&
+			(this._ankerDiscoveryComplete || now - this._ankerDiscoveryAt < 15000)
+		) {
+			return false;
+		}
+		this._ankerDiscoveryApplied = true;
+		this._ankerDiscoveryAt = now;
+
+		const result = discoverAnkerSolarbankEntities(
+			this.hass.states as unknown as AnkerHassStatesLike,
+		);
+
+		let changed = false;
+		if (!this._config.entities) {
+			this._config.entities = {} as sunsynkPowerFlowCardConfig['entities'];
+		}
+		const entities = this._config.entities as unknown as Record<string, string>;
+
+		const apply = (key: string, value: string | undefined) => {
+			if (!value || this._explicitEntityKeys.has(key)) return;
+			if (entities[key] !== value) {
+				entities[key] = value;
+				changed = true;
+			}
+		};
+
+		for (const [key, value] of Object.entries(result.entities)) {
+			apply(key, value);
+		}
+
+		if (!this._explicitEntityKeys.has('essential_power')) {
+			apply(
+				'essential_power',
+				result.entities['essential_power'] ||
+					result.entities['inverter_power_175'],
+			);
+		}
+
+		if (
+			!this._explicitEntityKeys.has('nonessential_power') &&
+			entities['nonessential_power'] !== 'none'
+		) {
+			entities['nonessential_power'] = 'none';
+			changed = true;
+		}
+
+		if (!this._explicitEntityKeys.has('grid_power_169')) {
+			const gridEntity = result.entities['grid_ct_power_172'] || 'none';
+			if (entities['grid_power_169'] !== gridEntity) {
+				entities['grid_power_169'] = gridEntity;
+				changed = true;
+			}
+		}
+
+		if (!this._explicitEntityKeys.has('battery_status')) {
+			const modeEntity = result.entities['inverter_status_59'];
+			if (modeEntity && entities['battery_status'] !== modeEntity) {
+				entities['battery_status'] = modeEntity;
+				changed = true;
+			}
+		}
+
+		if (!this._explicitSolarMppts && this._config.solar) {
+			const mppts = result.mppts || 4;
+			if (this._config.solar.mppts !== mppts) {
+				this._config.solar.mppts = mppts;
+				changed = true;
+			}
+		}
+
+		if (
+			!this._explicitBatteryEnergy &&
+			result.batteryEnergy &&
+			this._config.battery
+		) {
+			const current = this._config.battery.energy;
+			if (
+				current === undefined ||
+				current === null ||
+				current === '' ||
+				current === 0 ||
+				current === '0'
+			) {
+				this._config.battery.energy = result.batteryEnergy;
+				changed = true;
+			}
+		}
+
+		const criticalKeys = [
+			'inverter_status_59',
+			'grid_ct_power_172',
+			'inverter_power_175',
+			'essential_power',
+			'battery_power_190',
+			'battery_soc_184',
+			'pv_total',
+		];
+		this._ankerDiscoveryComplete = criticalKeys.every(
+			(key) =>
+				this._explicitEntityKeys.has(key) ||
+				Boolean(entities[key] && entities[key] !== 'none'),
+		);
+
+		if (changed) {
+			this._lastEntityStates.clear();
+			this._trackedEntityIds.clear();
+			this._entityCache.clear();
+		}
+		return changed;
+	}
+
 	getCardSize() {
 		return 2;
 	}
 }
 
+class LegacyAnkerPowerFlowCard extends SunsynkPowerFlowCard {}
+
+if (!customElements.get(LEGACY_MAIN_NAME)) {
+	customElements.define(LEGACY_MAIN_NAME, LegacyAnkerPowerFlowCard);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(window as any).customCards = (window as any).customCards || [];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (window as any).customCards.push({
-	type: 'sunsynk-power-flow-card',
-	name: 'Sunsynk Power Flow Card',
+	type: MAIN_NAME,
+	name: 'Anker Power Flow Card',
 	preview: true,
+	description: localize('common.description'),
+	configurable: true,
+});
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(window as any).customCards.push({
+	type: LEGACY_MAIN_NAME,
+	name: 'Anker Power Flow Card (Legacy Tag)',
+	preview: false,
 	description: localize('common.description'),
 	configurable: true,
 });

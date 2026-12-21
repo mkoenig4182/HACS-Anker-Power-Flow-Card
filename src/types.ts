@@ -3,11 +3,13 @@ import { CustomEntity } from './inverters/dto/custom-entity';
 
 declare global {
 	interface HTMLElementTagNameMap {
+		'anker-power-flow-card': LovelaceCard;
 		'sunsynk-power-flow-card': LovelaceCard;
 	}
 }
 
 export enum InverterModel {
+	AnkerSolarbank = 'anker-solarbank',
 	Azzurro = 'azzurro',
 	CESBatteryBox = 'ces-battery-box',
 	Chisage = 'chisage',

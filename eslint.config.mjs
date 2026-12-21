@@ -8,6 +8,7 @@ export default [
   {
     ignores: [
       'dist/**',
+      'versions/**',
       'node_modules/**',
       'docs/_build/**',
       'rollup.config-*.cjs',

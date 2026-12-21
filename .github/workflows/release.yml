@@ -1,9 +1,6 @@
 name: release
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 jobs:
@@ -63,7 +60,7 @@ jobs:
         if: env.is_higher_version == 'true'
         uses: softprops/action-gh-release@v3
         with:
-          files: dist/sunsynk-power-flow-card.js
+          files: dist/anker-power-flow-card.js
           tag_name: v${{ env.version }}
           name: v${{ env.version }}
           token: ${{ secrets.GITHUB_TOKEN }}

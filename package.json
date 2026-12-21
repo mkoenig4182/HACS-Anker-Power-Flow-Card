@@ -1,8 +1,18 @@
 {
-  "name": "sunsynk-power-flow-card",
-  "version": "7.5.8",
-  "description": "A customizable Home Assistant card to emulate the Sunsynk System flow that's displayed on the Inverter screen.",
-  "main": "sunsynk-power-flow-card.js",
+  "name": "hacs-anker-power-flow-card",
+  "version": "26-12-001",
+  "description": "Anker Power Flow Card for Home Assistant, based on Sunsynk Power Flow Card and tailored for the Anker Solarbank 2 Pro (ha-anker-solix integration).",
+  "main": "anker-power-flow-card.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mkoenig4182/HACS-Anker-Power-Flow-Card.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mkoenig4182/HACS-Anker-Power-Flow-Card/issues"
+  },
+  "homepage": "https://github.com/mkoenig4182/HACS-Anker-Power-Flow-Card#readme",
+  "author": "HACS-Anker-Power-Flow-Card contributors (based on work by slipx06)",
+  "license": "MIT",
   "prettier": {
     "singleQuote": true,
     "jsxSingleQuote": false,
@@ -22,16 +32,6 @@
     "docs-build": "sphinx-autobuild docs docs/_build/html",
     "prepare": "husky"
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/slipx06/sunsynk-power-flow-card.git"
-  },
-  "author": "slipx06 <slipx06@users.noreply.github.com>",
-  "license": "MIT",
-  "bugs": {
-    "url": "https://github.com/slipx06/sunsynk-power-flow-card/issues"
-  },
-  "homepage": "https://github.com/slipx06/sunsynk-power-flow-card#readme",
   "dependencies": {
     "@lit-labs/scoped-registry-mixin": "^1.0.3",
     "custom-card-helpers": "^1.9.0",

@@ -49,9 +49,9 @@ const plugins = [
 export default {
   input: ['./src/index.ts'],
   output: {
-    file: 'dist/sunsynk-power-flow-card.js',
+    file: 'dist/anker-power-flow-card.js',
     format: 'esm',
-    name: 'SunsynkPowerFlowCard',
+    name: 'AnkerPowerFlowCard',
     inlineDynamicImports: true,
     sourcemap: true,
   },

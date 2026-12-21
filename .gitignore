@@ -1,5 +1,5 @@
 dist/*
-!dist/sunsynk-power-flow-card.js
+!dist/anker-power-flow-card.js
 
 .devcontainer/*
 !.devcontainer/recommended-devcontainer.json
@@ -94,3 +94,6 @@ undefined/
 
 docs/_build
 _build
+
+# Local rollback copies
+versions/

@@ -89,6 +89,8 @@ export enum InverterStatuses {
 	ExternalControl = 'externalcontrol',
 	Recharge = 'recharge',
 	ScheduledRecharge = 'scheduledrecharge',
+	Bypass = 'bypass',
+	FullyCharged = 'fullycharged',
 }
 
 export interface InverterStatusConfig {

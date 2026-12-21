@@ -8,6 +8,7 @@
    :caption: Examples
    :titlesonly:
 
+   examples/anker-solarbank
    examples/sunsynk
    examples/ecoflow
    examples/foxess

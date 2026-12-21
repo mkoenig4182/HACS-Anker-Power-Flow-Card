@@ -1,6 +1,6 @@
 {
   "common": {
-    "description": "Eine Home Assistant-Karte zur Emulation des Sunsynk-Stromflusses, der auf dem Inverter-Bildschirm angezeigt wird",
+    "description": "Eine Home Assistant-Karte zur Anzeige des Stromflusses der Anker Solarbank 2 Pro (ha-anker-solix Integration)",
     "version": "Version",
     "runtime_to": "LAUFZEIT BIS",
     "battery_floating": "BATTERIE haltend",
@@ -32,6 +32,8 @@
     "autarky": "Autark",
     "discharging": "Entladen",
     "charging": "Laden",
+    "bypass": "Bypass",
+    "fullycharged": "Voll geladen",
     "waiting": "Warten",
     "standby": "Bereitschaft",
     "no_battery": "Keine Batterie",

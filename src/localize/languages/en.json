@@ -1,6 +1,6 @@
 {
   "common": {
-    "description": "A Home Assistant card to emulate the Sunsynk power flow that's shown on the Inverter screen",
+    "description": "A Home Assistant card to display the power flow of the Anker Solarbank 2 Pro (ha-anker-solix integration)",
     "version": "Version",
     "runtime_to": "RUNTIME TO",
     "battery_floating": "BATTERY FLOATING",
@@ -32,6 +32,8 @@
     "autarky": "Autarky",
     "discharging": "Discharging",
     "charging": "Charging",
+    "bypass": "Bypass",
+    "fullycharged": "Fully Charged",
     "waiting": "Waiting",
     "standby": "Standby",
     "no_battery": "No Battery",

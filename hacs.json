@@ -1,6 +1,6 @@
 {
-  "name": "Sunsynk Power Flow Card",
+  "name": "HACS-Anker-Power-Flow-Card",
   "render_readme": true,
   "content_in_root": false,
-  "filename": "sunsynk-power-flow-card.js"
+  "filename": "anker-power-flow-card.js"
 }
