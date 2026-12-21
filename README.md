@@ -6,6 +6,8 @@ Angepasste Power-Flow-Card für Home Assistant zur Darstellung der **Anker Solar
 
 ## Funktionen
 
+- Zwei Betriebsarten: **Anker-System** (`system_mode: anker`, nur `ha-anker-solix`-Entitäten, schlanker Editor) und **Manuell** (`system_mode: manual`, alle Batterie-/Systemvarianten)
+- Geräteauswahl im Editor mit automatischem Befüllen der Entitäten (Button „Entitäten automatisch befüllen“)
 - Unterstützt alle drei Layouts: `compact`, `lite` und `full`
 - Anker-Solarbank-Bild und -Status (Laden, Entladen, Bypass, Voll geladen, Standby) über den Mode-Sensor (`charging_status_desc`)
 - Automatische Entity-Erkennung für `ha-anker-solix` (System- und Gerätesensoren)
@@ -31,16 +33,22 @@ Release: https://github.com/mkoenig4182/HACS-Anker-Power-Flow-Card/releases/late
 2. In den Dashboard-Ressourcen eintragen:
 
 ```yaml
-url: /local/anker-power-flow-card/anker-power-flow-card.js?v=26-12-001
+url: /local/anker-power-flow-card/anker-power-flow-card.js?v=26-12-002
 type: module
 ```
 
 ## Verwendung
 
-Die minimale Konfiguration benötigt nur das Modell `anker-solarbank`. Fehlende Entities werden automatisch aus den Zuständen der `ha-anker-solix`-Integration ermittelt. Voraussetzung ist, dass die Karte geladen ist, nachdem Home Assistant die Sensoren bereitgestellt hat.
+Im Editor wählst du oben den **Systemtyp**:
+
+- **Anker-System** (`system_mode: anker`): Nur Entitäten der Integration `anker_solix` sind auswählbar. Der Editor ist auf die Solarbank-Bereiche abgeschlankt; generische Felder (3-Phasen, Battery2, Aux, Timer usw.) werden ausgeblendet. Optional wählst du ein Gerät (`anker_device_id`) und befüllst die Entitäten per Button automatisch.
+- **Manuell** (`system_mode: manual`): Alle bisherigen Batterie- und Systemvarianten bleiben verfügbar, ohne Einschränkung der Entitätsauswahl.
+
+Ohne `system_mode` gilt `inverter.model: anker-solarbank` als Anker-Modus. Die minimale Konfiguration benötigt nur das Modell `anker-solarbank`. Fehlende Entities werden automatisch aus den Zuständen der `ha-anker-solix`-Integration ermittelt. Voraussetzung ist, dass die Karte geladen ist, nachdem Home Assistant die Sensoren bereitgestellt hat.
 
 ```yaml
 type: custom:anker-power-flow-card
+system_mode: anker
 cardstyle: lite
 show_solar: true
 show_battery: true

@@ -61,8 +61,8 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: dist/anker-power-flow-card.js
-          tag_name: v${{ env.version }}
-          name: v${{ env.version }}
+          tag_name: ${{ env.version }}
+          name: ${{ env.version }}
           token: ${{ secrets.GITHUB_TOKEN }}
           generate_release_notes: true
 

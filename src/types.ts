@@ -8,6 +8,11 @@ declare global {
 	}
 }
 
+export enum SystemMode {
+	Anker = 'anker',
+	Manual = 'manual',
+}
+
 export enum InverterModel {
 	AnkerSolarbank = 'anker-solarbank',
 	Azzurro = 'azzurro',
@@ -56,6 +61,8 @@ export enum AutarkyType {
 
 export interface sunsynkPowerFlowCardConfig extends LovelaceCardConfig {
 	type: string;
+	anker_device_id?: string;
+	system_mode?: SystemMode;
 	cardstyle: CardStyle;
 	wide?: boolean;
 	large_font?: boolean;

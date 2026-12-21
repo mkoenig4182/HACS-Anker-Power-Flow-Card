@@ -13,6 +13,7 @@ import {
 	CardStyle,
 	DataDto,
 	InverterModel,
+	SystemMode,
 	InverterSettings,
 	sunsynkPowerFlowCardConfig,
 } from './types';
@@ -51,6 +52,10 @@ import {
 	discoverAnkerSolarbankEntities,
 	type AnkerHassStatesLike,
 } from './helpers/anker-discovery';
+import {
+	getAnkerDeviceStates,
+	type AnkerRegistryHassLike,
+} from './helpers/anker-devices';
 
 console.groupCollapsed(
 	`%c ⚡ ANKER-POWER-FLOW-CARD %c ${localize('common.version')}: ${CARD_VERSION} `,
@@ -341,6 +346,7 @@ export class SunsynkPowerFlowCard extends LitElement {
 	static getStubConfig() {
 		return {
 			type: 'custom:anker-power-flow-card',
+			system_mode: SystemMode.Anker,
 			cardstyle: CardStyle.Lite,
 			show_solar: true,
 			show_battery: true,
@@ -3029,7 +3035,10 @@ export class SunsynkPowerFlowCard extends LitElement {
 		if (!config) {
 			throw new Error(localize('errors.missing_entity'));
 		}
-		const isAnker = config?.inverter?.model === InverterModel.AnkerSolarbank;
+		const isAnker =
+			config?.system_mode === SystemMode.Anker ||
+			(config?.system_mode !== SystemMode.Manual &&
+				config?.inverter?.model === InverterModel.AnkerSolarbank);
 
 		const rawEntities = config.entities ?? {};
 		const explicitEntityKeys = new Set<string>();
@@ -3236,8 +3245,21 @@ export class SunsynkPowerFlowCard extends LitElement {
 		this._ankerDiscoveryApplied = true;
 		this._ankerDiscoveryAt = now;
 
+		const deviceId = this._config.anker_device_id;
+		let deviceScoped = false;
+		let discoveryStates: AnkerHassStatesLike | undefined;
+		if (deviceId) {
+			const deviceStates = getAnkerDeviceStates(
+				this.hass as unknown as AnkerRegistryHassLike,
+				deviceId,
+			);
+			if (deviceStates) {
+				discoveryStates = deviceStates;
+				deviceScoped = true;
+			}
+		}
 		const result = discoverAnkerSolarbankEntities(
-			this.hass.states as unknown as AnkerHassStatesLike,
+			discoveryStates ?? (this.hass.states as unknown as AnkerHassStatesLike),
 		);
 
 		let changed = false;
@@ -3325,11 +3347,13 @@ export class SunsynkPowerFlowCard extends LitElement {
 			'battery_soc_184',
 			'pv_total',
 		];
-		this._ankerDiscoveryComplete = criticalKeys.every(
-			(key) =>
-				this._explicitEntityKeys.has(key) ||
-				Boolean(entities[key] && entities[key] !== 'none'),
-		);
+		this._ankerDiscoveryComplete =
+			(!deviceId || deviceScoped) &&
+			criticalKeys.every(
+				(key) =>
+					this._explicitEntityKeys.has(key) ||
+					Boolean(entities[key] && entities[key] !== 'none'),
+			);
 
 		if (changed) {
 			this._lastEntityStates.clear();

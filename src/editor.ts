@@ -9,6 +9,7 @@ import {
 	AutarkyType,
 	CardStyle,
 	InverterModel,
+	SystemMode,
 	sunsynkPowerFlowCardConfig,
 } from './types';
 import { customElement, property } from 'lit/decorators.js';
@@ -17,6 +18,17 @@ import { capitalize } from 'lodash';
 import defaults from './defaults';
 import { EDITOR_NAME, SensorDeviceClass } from './const';
 import { LovelaceConfig } from 'custom-card-helpers/src/types';
+import {
+	discoverAnkerSolarbankEntities,
+	type AnkerDiscoveryResult,
+	type AnkerHassStatesLike,
+} from './helpers/anker-discovery';
+import {
+	discoverAnkerEntitiesForDevice,
+	getAnkerDeviceOptions,
+	getAnkerEntityIds,
+	type AnkerRegistryHassLike,
+} from './helpers/anker-devices';
 
 @customElement(EDITOR_NAME)
 export class SunSynkCardEditor
@@ -31,6 +43,12 @@ export class SunSynkCardEditor
 	private _cachedSanitizedConfig?: sunsynkPowerFlowCardConfig;
 	private _configVersion = 0;
 	private _lastCachedVersion = -1;
+
+	// Anker device auto-fill state
+	private _autoFilledValues: Map<string, string> = new Map();
+	private _autoFilledBatteryEnergy?: string;
+	private _autoFillStatus = '';
+	private _initialAutoFillDeviceId?: string;
 
 	private static readonly _labelCache = new Map<string, string>();
 
@@ -454,6 +472,9 @@ export class SunSynkCardEditor
 		const copy: Record<string, unknown> = {
 			...(this._config as unknown as Record<string, unknown>),
 		};
+		copy.system_mode = this._isAnkerSystemMode()
+			? SystemMode.Anker
+			: SystemMode.Manual;
 
 		// top-level title colour as RGB object
 		copy.title_colour =
@@ -551,14 +572,83 @@ export class SunSynkCardEditor
 		}
 
 		const sanitizedConfig = this._sanitizedConfig();
+		const isAnkerMode = this._isAnkerSystemMode();
 
 		return html`
+			${
+				isAnkerMode
+					? html`<div
+							style="display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 0;flex-wrap:wrap;"
+						>
+							${
+								this._autoFillStatus
+									? html`<span style="font-size:12px;opacity:0.8;"
+											>${this._autoFillStatus}</span
+										>`
+									: ''
+							}
+							<button
+								type="button"
+								style="padding:6px 12px;border-radius:6px;border:1px solid var(--divider-color, #ccc);background:var(--card-background-color, transparent);color:var(--primary-text-color, inherit);cursor:pointer;"
+								@click=${this._refreshAnkerEntities}
+							>
+								${this._t(
+									'config.anker_autofill',
+									'Entitäten automatisch befüllen',
+								)}
+							</button>
+						</div>`
+					: ''
+			}
 			<ha-form
 				.hass=${this.hass}
 				.data=${sanitizedConfig}
 				.computeLabel=${this._computeLabelCallback}
 				.computeHelper=${this._computeHelperCallback}
-				.schema=${[
+				.schema=${this._applyModeToSchema([
+					{
+						name: 'system_mode',
+						selector: {
+							select: {
+								mode: 'dropdown',
+								options: [
+									{
+										label: this._t(
+											'config.system_mode_anker',
+											'Anker-System (ha-anker-solix)',
+										),
+										value: SystemMode.Anker,
+									},
+									{
+										label: this._t(
+											'config.system_mode_manual',
+											'Manuell (Batteriesysteme)',
+										),
+										value: SystemMode.Manual,
+									},
+								],
+							},
+						},
+					},
+					...(isAnkerMode
+						? [
+								{
+									type: 'expandable',
+									title: this._title('anker'),
+									schema: [
+										{
+											name: 'anker_device_id',
+											selector: {
+												select: {
+													mode: 'dropdown',
+													options: this._ankerDeviceSelectOptions(),
+												},
+											},
+										},
+									],
+								},
+							]
+						: []),
 					{
 						type: 'expandable',
 						title: this._title('title'),
@@ -1943,11 +2033,347 @@ export class SunSynkCardEditor
 							},
 						],
 					},
-				]}
+				])}
 				@value-changed=${this._valueChanged}
 			></ha-form>
 		`;
 	}
+
+	private _isAnkerSystemMode(config?: sunsynkPowerFlowCardConfig): boolean {
+		const cfg = config ?? this._config;
+		const mode = cfg?.system_mode as string | undefined;
+		if (mode === SystemMode.Anker) return true;
+		if (mode === SystemMode.Manual) return false;
+		return cfg?.inverter?.model === InverterModel.AnkerSolarbank;
+	}
+
+	private _applyModeToSchema(
+		schema: Array<Record<string, unknown>>,
+	): Array<Record<string, unknown>> {
+		if (!this._isAnkerSystemMode()) return schema;
+		const allowedEntityIds = getAnkerEntityIds(
+			this._getAnkerRegistryHass(),
+			this._config?.anker_device_id,
+		);
+		const hiddenTitles = new Set([
+			this._title('aux'),
+			this._title('bat2'),
+			'Aux Options',
+			'Battery 2',
+		]);
+		return this._pruneAnkerSchema(schema, allowedEntityIds, hiddenTitles);
+	}
+
+	private _pruneAnkerSchema(
+		items: Array<Record<string, unknown>>,
+		allowedEntityIds: string[],
+		hiddenTitles: Set<string>,
+	): Array<Record<string, unknown>> {
+		const removedNames = new Set([
+			'three_phase',
+			'modern',
+			'model',
+			'count',
+			'additional_loads',
+			'aux_loads',
+			'show_aux',
+			'show_nonessential',
+			'battery2',
+			'use_timer',
+			'energy_cost_buy',
+			'energy_cost_sell',
+			'prepaid_units',
+			'max_sell_power',
+			'grid_connected_status_194',
+			'solar_sell_247',
+			'grid_ct_power_total',
+			'grid_ct_power_L2',
+			'grid_ct_power_L3',
+			'nonessential_power',
+			'non_essential_load1',
+			'non_essential_load2',
+			'non_essential_load3',
+			'non_essential_load1_extra',
+			'non_essential_load2_extra',
+			'non_essential_load3_extra',
+		]);
+		const removedPatterns: RegExp[] = [
+			/^pv[56]_/,
+			/^load[1-6]_/,
+			/^aux_/,
+			/^prog\d/,
+			/^non_essential/,
+			/^inverter_voltage/,
+			/^inverter_current/,
+			/^battery_voltage/,
+			/^battery_current/,
+			/^pv\d+_(voltage|current)/,
+			/^grid_ct_power_L[23]$/,
+			/^battery2/,
+		];
+
+		const result: Array<Record<string, unknown>> = [];
+		for (const raw of items) {
+			if (!raw || typeof raw !== 'object') continue;
+			const item: Record<string, unknown> = { ...raw };
+			const name = typeof item.name === 'string' ? item.name : '';
+			if (
+				name &&
+				(removedNames.has(name) ||
+					removedPatterns.some((pattern) => pattern.test(name)))
+			) {
+				continue;
+			}
+			const title = typeof item.title === 'string' ? item.title : '';
+			if (item.type === 'expandable' && hiddenTitles.has(title)) {
+				continue;
+			}
+
+			if (Array.isArray(item.schema)) {
+				item.schema = this._pruneAnkerSchema(
+					item.schema as Array<Record<string, unknown>>,
+					allowedEntityIds,
+					hiddenTitles,
+				);
+			}
+
+			if (item.selector && typeof item.selector === 'object') {
+				const selector = {
+					...(item.selector as Record<string, unknown>),
+				};
+				if (
+					selector.entity &&
+					typeof selector.entity === 'object' &&
+					allowedEntityIds.length > 0
+				) {
+					selector.entity = {
+						...(selector.entity as Record<string, unknown>),
+						include_entities: allowedEntityIds,
+					};
+					item.selector = selector;
+				}
+			}
+			result.push(item);
+		}
+		return result;
+	}
+
+	private _filterEntitiesToAnker(
+		out: Record<string, unknown>,
+		allowedEntityIds: string[],
+	): void {
+		if (allowedEntityIds.length === 0) return;
+		if (!out.entities || typeof out.entities !== 'object') return;
+		const allowed = new Set(allowedEntityIds);
+		const entities = {
+			...(out.entities as unknown as Record<string, unknown>),
+		};
+		for (const [key, value] of Object.entries(entities)) {
+			if (
+				typeof value === 'string' &&
+				value !== 'none' &&
+				value.includes('.') &&
+				!allowed.has(value)
+			) {
+				delete entities[key];
+			}
+		}
+		out.entities = entities;
+	}
+
+	protected updated(): void {
+		this._tryInitialAnkerAutoFill();
+	}
+
+	private _getAnkerRegistryHass(): AnkerRegistryHassLike {
+		return (this.hass ?? {}) as unknown as AnkerRegistryHassLike;
+	}
+
+	private _ankerDeviceSelectOptions(): Array<{ label: string; value: string }> {
+		const hass = this._getAnkerRegistryHass();
+		const options = getAnkerDeviceOptions(hass).map((option) => ({
+			label: option.label,
+			value: option.value,
+		}));
+		const current = this._config?.anker_device_id;
+		if (current && !options.some((option) => option.value === current)) {
+			options.unshift({ label: current, value: current });
+		}
+		return [
+			{
+				label: this._t(
+					'config.anker_device_none',
+					'Kein Gerät (global suchen)',
+				),
+				value: '',
+			},
+			...options,
+		];
+	}
+
+	private _buildAnkerEntityMapping(
+		result: AnkerDiscoveryResult,
+	): Record<string, string> {
+		const mapping: Record<string, string> = { ...result.entities };
+		if (!mapping['essential_power'] && mapping['inverter_power_175']) {
+			mapping['essential_power'] = mapping['inverter_power_175'];
+		}
+		if (!mapping['nonessential_power']) {
+			mapping['nonessential_power'] = 'none';
+		}
+		if (!mapping['grid_power_169']) {
+			mapping['grid_power_169'] = mapping['grid_ct_power_172'] || 'none';
+		}
+		if (!mapping['battery_status'] && mapping['inverter_status_59']) {
+			mapping['battery_status'] = mapping['inverter_status_59'];
+		}
+		return mapping;
+	}
+
+	private _computeAnkerDiscovery(
+		deviceId?: string,
+	): AnkerDiscoveryResult | undefined {
+		const hass = this._getAnkerRegistryHass();
+		if (deviceId) {
+			return discoverAnkerEntitiesForDevice(hass, deviceId);
+		}
+		const states = hass.states as unknown as AnkerHassStatesLike | undefined;
+		if (!states) return undefined;
+		const allowed = getAnkerEntityIds(hass);
+		if (allowed.length > 0) {
+			const allowedSet = new Set(allowed);
+			const filtered: AnkerHassStatesLike = {};
+			for (const [entityId, state] of Object.entries(states)) {
+				if (allowedSet.has(entityId) && state) {
+					filtered[entityId] = state;
+				}
+			}
+			return discoverAnkerSolarbankEntities(filtered);
+		}
+		return discoverAnkerSolarbankEntities(states);
+	}
+
+	private _applyAnkerAutoFill(
+		out: Record<string, unknown>,
+		result: AnkerDiscoveryResult,
+	): number {
+		const mapping = this._buildAnkerEntityMapping(result);
+		const currentEntities =
+			out.entities && typeof out.entities === 'object'
+				? {
+						...(out.entities as unknown as Record<string, unknown>),
+					}
+				: {};
+
+		const previousAuto = this._autoFilledValues;
+		for (const [key, oldValue] of previousAuto.entries()) {
+			if (!(key in mapping) && currentEntities[key] === oldValue) {
+				delete currentEntities[key];
+			}
+		}
+
+		const nextAuto = new Map<string, string>();
+		for (const [key, value] of Object.entries(mapping)) {
+			currentEntities[key] = value;
+			nextAuto.set(key, value);
+		}
+		this._autoFilledValues = nextAuto;
+		out.entities = currentEntities;
+
+		const battery =
+			out.battery && typeof out.battery === 'object'
+				? { ...(out.battery as Record<string, unknown>) }
+				: {};
+		if (result.batteryEnergy) {
+			const currentEnergy = battery.energy;
+			const isEmpty =
+				currentEnergy === undefined ||
+				currentEnergy === null ||
+				currentEnergy === '' ||
+				currentEnergy === 0 ||
+				currentEnergy === '0' ||
+				currentEnergy === this._autoFilledBatteryEnergy;
+			if (isEmpty) {
+				battery.energy = result.batteryEnergy;
+				this._autoFilledBatteryEnergy = result.batteryEnergy;
+			}
+		} else if (
+			this._autoFilledBatteryEnergy &&
+			battery.energy === this._autoFilledBatteryEnergy
+		) {
+			battery.energy = 0;
+			this._autoFilledBatteryEnergy = undefined;
+		}
+		out.battery = battery;
+
+		const solar =
+			out.solar && typeof out.solar === 'object'
+				? { ...(out.solar as Record<string, unknown>) }
+				: {};
+		if (result.mppts) {
+			solar.mppts = result.mppts;
+		}
+		out.solar = solar;
+
+		const inverter =
+			out.inverter && typeof out.inverter === 'object'
+				? { ...(out.inverter as Record<string, unknown>) }
+				: {};
+		inverter.model = InverterModel.AnkerSolarbank;
+		out.inverter = inverter;
+
+		return Object.keys(mapping).length;
+	}
+
+	private _tryInitialAnkerAutoFill(): void {
+		if (!this._config || !this.hass) return;
+		if (!this._isAnkerSystemMode()) return;
+		const deviceId = this._config.anker_device_id;
+		if (!deviceId || this._initialAutoFillDeviceId === deviceId) return;
+		const entities = this._config.entities as unknown as
+			Record<string, unknown> | undefined;
+		if (entities && Object.keys(entities).length > 0) {
+			this._initialAutoFillDeviceId = deviceId;
+			return;
+		}
+		const result = this._computeAnkerDiscovery(deviceId);
+		if (!result) return;
+		this._initialAutoFillDeviceId = deviceId;
+		const out = JSON.parse(JSON.stringify(this._config)) as Record<
+			string,
+			unknown
+		>;
+		const count = this._applyAnkerAutoFill(out, result);
+		this._autoFillStatus = `${this._t('config.anker_entities_found', 'Entitäten')}: ${count}`;
+		this._emitConfig(out as unknown as sunsynkPowerFlowCardConfig);
+	}
+
+	private _refreshAnkerEntities = (): void => {
+		if (!this._config) return;
+		const out = JSON.parse(JSON.stringify(this._config)) as Record<
+			string,
+			unknown
+		>;
+		const deviceId =
+			typeof out.anker_device_id === 'string' ? out.anker_device_id : '';
+		const result = this._computeAnkerDiscovery(deviceId || undefined);
+		if (!result) {
+			this._autoFillStatus = deviceId
+				? this._t(
+						'config.anker_autofill_no_entities',
+						'Keine Entitäten für dieses Gerät gefunden',
+					)
+				: this._t(
+						'config.anker_autofill_no_entities',
+						'Keine Entitäten gefunden',
+					);
+			this.requestUpdate();
+			return;
+		}
+		const count = this._applyAnkerAutoFill(out, result);
+		this._autoFillStatus = `${this._t('config.anker_entities_found', 'Entitäten')}: ${count}`;
+		this._emitConfig(out as unknown as sunsynkPowerFlowCardConfig);
+	};
 
 	// (header removed)
 
@@ -2055,6 +2481,70 @@ export class SunSynkCardEditor
 				out.min_line_width = curMax;
 			}
 		}
+		const previousMode = this._isAnkerSystemMode(this._config);
+		const nextMode = this._isAnkerSystemMode(
+			out as unknown as sunsynkPowerFlowCardConfig,
+		);
+		if (nextMode !== previousMode) {
+			if (nextMode) {
+				const allowed = getAnkerEntityIds(
+					this._getAnkerRegistryHass(),
+					typeof out.anker_device_id === 'string'
+						? out.anker_device_id
+						: undefined,
+				);
+				this._filterEntitiesToAnker(out, allowed);
+				const result = this._computeAnkerDiscovery(
+					typeof out.anker_device_id === 'string'
+						? out.anker_device_id
+						: undefined,
+				);
+				if (result) {
+					const count = this._applyAnkerAutoFill(out, result);
+					this._autoFillStatus = `${this._t('config.anker_entities_found', 'Entitäten')}: ${count}`;
+				} else {
+					const inverter =
+						out.inverter && typeof out.inverter === 'object'
+							? { ...(out.inverter as Record<string, unknown>) }
+							: {};
+					inverter.model = InverterModel.AnkerSolarbank;
+					out.inverter = inverter;
+				}
+			} else {
+				this._autoFillStatus = '';
+			}
+		}
+
+		const previousDeviceId =
+			typeof this._config?.anker_device_id === 'string'
+				? this._config.anker_device_id
+				: '';
+		const nextDeviceId =
+			typeof out.anker_device_id === 'string' ? out.anker_device_id : '';
+		if (nextMode && nextDeviceId !== previousDeviceId) {
+			if (nextDeviceId) {
+				const allowed = getAnkerEntityIds(
+					this._getAnkerRegistryHass(),
+					nextDeviceId,
+				);
+				this._filterEntitiesToAnker(out, allowed);
+				const result = this._computeAnkerDiscovery(nextDeviceId);
+				if (result) {
+					const count = this._applyAnkerAutoFill(out, result);
+					this._autoFillStatus = `${this._t('config.anker_entities_found', 'Entitäten')}: ${count}`;
+					this._initialAutoFillDeviceId = nextDeviceId;
+				} else {
+					this._autoFillStatus = this._t(
+						'config.anker_autofill_no_entities',
+						'Keine Entitäten für dieses Gerät gefunden',
+					);
+				}
+			} else {
+				this._autoFillStatus = '';
+				this._initialAutoFillDeviceId = undefined;
+			}
+		}
+
 		// Update local config and emit cloned hex-normalized config; this keeps the form's RGB value intact
 		this._emitConfig(out as unknown as sunsynkPowerFlowCardConfig);
 	};

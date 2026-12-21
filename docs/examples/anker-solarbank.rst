@@ -3,8 +3,23 @@ Anker Solarbank 2 Pro (ha-anker-solix)
 ########################################
 
 Die Karte erkennt die Sensoren der Integration ``thomluther/ha-anker-solix``
-automatisch anhand der Entity-IDs. Mit ``model: anker-solarbank`` werden
-Standardwerte für Bild, Status und die nicht-essenzielle Last gesetzt.
+automatisch anhand der Entity-IDs. Mit ``system_mode: anker`` (oder
+``model: anker-solarbank``) werden Standardwerte für Bild, Status und die
+nicht-essenzielle Last gesetzt; im Editor sind dann nur Entitäten der
+Anker-Integration auswählbar. Mit ``anker_device_id`` lässt sich die
+Erkennung auf ein Gerät bzw. den Geräteverbund (Site + Solarbank) eingrenzen.
+
+Modus „Manuell“ für andere Batteriesysteme:
+
+.. code-block:: yaml
+
+  type: custom:anker-power-flow-card
+  system_mode: manual
+  cardstyle: lite
+  inverter:
+    model: sunsynk
+  entities:
+    inverter_power_175: sensor.my_inverter_power
 
 Die folgenden Beispiele funktionieren für alle drei Varianten. Für eine
 manuelle Zuordnung können die Entities unter ``entities:`` überschrieben
@@ -19,6 +34,7 @@ Compact
   :linenos:
 
   type: custom:anker-power-flow-card
+  system_mode: anker
   cardstyle: compact
   show_solar: true
   show_battery: true
@@ -47,6 +63,7 @@ Lite
   :linenos:
 
   type: custom:anker-power-flow-card
+  system_mode: anker
   cardstyle: lite
   show_solar: true
   show_battery: true
@@ -75,6 +92,7 @@ Full
   :linenos:
 
   type: custom:anker-power-flow-card
+  system_mode: anker
   cardstyle: full
   show_solar: true
   show_battery: true
@@ -107,6 +125,7 @@ gesetzt werden:
   :linenos:
 
   type: custom:anker-power-flow-card
+  system_mode: anker
   cardstyle: full
   show_solar: true
   show_battery: true

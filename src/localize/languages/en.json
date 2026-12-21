@@ -96,6 +96,14 @@
     "missing_entity": "`Please include the attribute and entity ID"
   },
   "config": {
+    "system_mode": "System type",
+    "system_mode_anker": "Anker system (ha-anker-solix)",
+    "system_mode_manual": "Manual (battery systems)",
+    "anker_device_id": "Anker device (Solarbank)",
+    "anker_device_none": "No device (global search)",
+    "anker_autofill": "Auto-fill entities",
+    "anker_entities_found": "Entities found",
+    "anker_autofill_no_entities": "No entities found",
     "title": "Title",
     "title_colour": "Title Colour",
     "title_size": "Title Size (px)",
@@ -212,6 +220,7 @@
     "soc_decimal_places": "SOC Decimal Places",
     "center_no_grid": "Center content when Grid is hidden",
     "cat_title": {
+      "anker": "Anker Solarbank",
       "title": "Title Options",
       "general": "General Options",
       "inverter": "Inverter Options",

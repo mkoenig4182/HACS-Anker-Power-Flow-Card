@@ -96,6 +96,14 @@
     "missing_entity": "Bitte fügen Sie das Attribut und die Entity-ID hinzu"
   },
   "config": {
+    "system_mode": "Systemtyp",
+    "system_mode_anker": "Anker-System (ha-anker-solix)",
+    "system_mode_manual": "Manuell (Batteriesysteme)",
+    "anker_device_id": "Anker-Gerät (Solarbank)",
+    "anker_device_none": "Kein Gerät (global suchen)",
+    "anker_autofill": "Entitäten automatisch befüllen",
+    "anker_entities_found": "Entitäten erkannt",
+    "anker_autofill_no_entities": "Keine Entitäten gefunden",
     "title": "Title",
     "title_colour": "Title Colour",
     "title_size": "Title Size (px)",
@@ -212,6 +220,7 @@
     "soc_decimal_places": "SOC Decimal Places",
     "center_no_grid": "Center content when Grid is hidden",
     "cat_title": {
+      "anker": "Anker Solarbank",
       "title": "Title Options",
       "general": "General Options",
       "inverter": "Inverter Options",

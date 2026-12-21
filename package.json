@@ -1,6 +1,6 @@
 {
   "name": "hacs-anker-power-flow-card",
-  "version": "26-12-001",
+  "version": "26-12-002",
   "description": "Anker Power Flow Card for Home Assistant, based on Sunsynk Power Flow Card and tailored for the Anker Solarbank 2 Pro (ha-anker-solix integration).",
   "main": "anker-power-flow-card.js",
   "repository": {
